@@ -91,9 +91,32 @@ def main():
         f.write(data)
 
     digest = hashlib.sha256(data).hexdigest()
+
+    # Revision: verify what was actually written, not just what was read.
+    # Re-read the output file and re-run the whole gate on its bytes, then
+    # confirm the copy is byte-identical to the source. A silent short write
+    # or a truncated file must fail loudly instead of shipping a bad entry.
+    with open(out_path, "rb") as f:
+        written = f.read()
+    if len(written) > MAX_BYTES:
+        print("FAIL: wrote %d bytes, over the 1 MiB gate" % len(written),
+              file=sys.stderr)
+        return 1
+    out_width, out_height = jpeg_dimensions(written)
+    if out_width != width or out_height != height:
+        print("FAIL: written image is %dx%d, source is %dx%d"
+              % (out_width, out_height, width, height), file=sys.stderr)
+        return 1
+    written_digest = hashlib.sha256(written).hexdigest()
+    if written_digest != digest:
+        print("FAIL: written sha256 %s != source sha256 %s"
+              % (written_digest, digest), file=sys.stderr)
+        return 1
+
     print("cat.jpg: %d bytes, %dx%d, sha256 %s"
           % (len(data), width, height, digest))
-    print("wrote %s sha256 %s" % (out_path, digest))
+    print("wrote %s sha256 %s (verified: re-read, gate re-checked, digest match)"
+          % (out_path, written_digest))
     return 0
 
 
